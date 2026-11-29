@@ -275,6 +275,9 @@ function fwRead(filename: string): TileMap {
   let wdl = new TileLayer("Wind direction");
   wdl.locked = true;
   loopTileMapLayer(wdl, data.fgOverlayTileMap, mainTileMapSize, (t, x, y) => {
+    if ((t & 0xff) > 100) {
+      return null;
+    }
     let wdt = (t & 0xff) - 1;
     return wdt < 0 || wdt >= 36 ? null : wd.tile(wdt);
   });
@@ -287,9 +290,13 @@ function fwRead(filename: string): TileMap {
 
   let wsl = new TileLayer("Wind strength");
   wsl.locked = true;
+  wsl.blendMode = BlendMode.Overlay;
   loopTileMapLayer(wsl, data.fgOverlayTileMap, mainTileMapSize, (t, x, y) => {
+    if ((t & 0xff) > 100) {
+      return null;
+    }
     let wst = (t >> 8) - 1;
-    return wst < 0 ? null : ws.tile(Math.floor(wst / 4));
+    return wst < 0 ? null : ws.tile(wst);
   });
   tm.addLayer(wsl);
 
