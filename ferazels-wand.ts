@@ -45,6 +45,25 @@ type LevelData = {
   sprites: LevelSpriteData[];
 };
 
+function loopTileMapLayer(
+  layer: TileLayer,
+  tilemap: number[],
+  [tileMapSizeH, tileMapSizeV]: [number, number],
+  callback: (t: number, x: number, y: number) => Tile | null,
+) {
+  let edit = layer.edit();
+  tilemap.forEach((t, e) => {
+    let x = e % tileMapSizeH;
+    let y = Math.floor(e / tileMapSizeH);
+    let tile = callback(t, x, y);
+    if (tile === null) {
+      return;
+    }
+    edit.setTile(x, y, tile);
+  });
+  edit.apply();
+}
+
 function fwRead(filename: string): TileMap {
   let f = new TextFile(filename);
   let dataJsonString = f.readAll();
@@ -134,25 +153,6 @@ function fwRead(filename: string): TileMap {
     [data.pxBackTileMapSizeH, data.pxBackTileMapSizeV],
     pxb,
   );
-
-  let loopTileMapLayer: (
-    layer: TileLayer,
-    tilemap: number[],
-    [tileMapSizeH, tileMapSizeV]: [number, number],
-    callback: (t: number, x: number, y: number) => Tile | null,
-  ) => void = (layer, tilemap, [tileMapSizeH, tileMapSizeV], callback) => {
-    let edit = layer.edit();
-    tilemap.forEach((t, e) => {
-      let x = e % tileMapSizeH;
-      let y = Math.floor(e / tileMapSizeH);
-      let tile = callback(t, x, y);
-      if (tile === null) {
-        return;
-      }
-      edit.setTile(x, y, tile);
-    });
-    edit.apply();
-  };
 
   let mainTileMapSize: [number, number] = [
     data.mainTileMapSizeH,
