@@ -338,7 +338,65 @@ function fwRead(filename: string): TileMap {
   return tm;
 }
 
-// TODO: handle tilemap layer resize
+type ScannedLayers = {
+  fg?: TileLayer;
+  bg?: TileLayer;
+  crunch?: TileLayer;
+  sprites?: ObjectGroup;
+  meta?: ObjectGroup;
+};
+
+function scanLayers(layers: Layer[], into: ScannedLayers) {
+  for (const layer of layers) {
+    if (layer.isGroupLayer) {
+      scanLayers((<GroupLayer>layer).layers, into);
+      continue;
+    }
+
+    switch (layer.name) {
+      case "Foreground":
+        into.fg = <TileLayer>layer;
+        break;
+
+      case "Crunch tiles":
+        into.crunch = <TileLayer>layer;
+        break;
+
+      case "Background":
+        into.bg = <TileLayer>layer;
+        break;
+
+      case "Sprites":
+        into.sprites = <ObjectGroup>layer;
+        break;
+
+      case "Meta":
+        into.meta = <ObjectGroup>layer;
+        break;
+    }
+  }
+}
+
+function mainTileMapLayers(layers: ScannedLayers): TileLayer[] {
+  return [layers.fg, layers.bg, layers.crunch].filter((x) => x !== undefined);
+}
+
+function checkNewSize(origSize: size, layers: TileLayer[]): [size, size] {
+  var newSize = origSize;
+  for (const layer of layers) {
+    if (layer.size != newSize && newSize == origSize) {
+      newSize = layer.size;
+    }
+  }
+  for (const layer of layers) {
+    if (layer.size != newSize) {
+      throw new Error(
+        `inconsistent layer ${layer.name} size ${layer.size} doesn't match others' ${newSize}`,
+      );
+    }
+  }
+  return [origSize, newSize];
+}
 
 function fwWrite(tm: TileMap, filename: string): string | undefined {
   let dataJsonString = tm.property("Original JSON data");
@@ -351,82 +409,112 @@ function fwWrite(tm: TileMap, filename: string): string | undefined {
   data.music = tm.resolvedProperty("Music track");
   data.info = tm.resolvedProperty("Level info");
   data.flags = tm.resolvedProperty("Level flags");
+  var layers: ScannedLayers = {};
+  scanLayers(tm.layers, layers);
 
-  for (const layer of tm.layers) {
-    const tileLayer = <TileLayer>layer;
-    const objectLayer = <ObjectGroup>layer;
-    switch (layer.name) {
-      case "Foreground":
-        data.fgTileMap = data.fgTileMap.map((t, e) => {
-          let x = e % data.mainTileMapSizeH;
-          let y = Math.floor(e / data.mainTileMapSizeH);
-          let tile = tileLayer.tileAt(x, y);
-          let fgt = tile !== null ? tile.id + 1 : 0;
-          return (t & ~0xff) | fgt;
-        });
-        break;
-
-      case "Crunch tiles":
-        data.fgTileMap = data.fgTileMap.map((t, e) => {
-          let x = e % data.mainTileMapSizeH;
-          let y = Math.floor(e / data.mainTileMapSizeH);
-          let tile = tileLayer.tileAt(x, y);
-          var crt = 0;
-          if (tile !== null) {
-            crt = tile.id;
-            // preserve original 'crunch direction' nybble if present
-            let dir = (t >> 8) & 0xf0;
-            if (dir != 0) {
-              crt |= dir;
-            } else {
-              crt |= 0x10;
-            }
-          }
-          return (t & ~0xff00) | (crt << 8);
-        });
-        break;
-
-      case "Background":
-        data.bgTileMap = data.bgTileMap.map((t, e) => {
-          let x = e % data.mainTileMapSizeH;
-          let y = Math.floor(e / data.mainTileMapSizeH);
-          let tile = tileLayer.tileAt(x, y);
-          let bgt = tile !== null ? tile.id + 1 : 0;
-          return (t & ~0xff) | bgt;
-        });
-        break;
-
-      case "Sprites":
-        let spritesMap = new Map<number, MapObject>();
-        for (const obj of objectLayer.objects) {
-          let id = obj.resolvedProperty("id");
-          if (id === undefined) continue;
-          spritesMap.set(id, obj);
-        }
-        data.sprites = data.sprites.map((s, e) => {
-          let obj = spritesMap.get(e);
-          if (obj === undefined) {
-            s.valid = 0;
-            return s;
-          }
-          s.kind = obj.resolvedProperty("kind");
-          s.valid = obj.resolvedProperty("validity");
-          s.info = obj.resolvedProperty("info");
-          s.where = [Math.floor(obj.y - obj.size.height), Math.floor(obj.x)];
-          return s;
-        });
-        break;
-
-      case "Meta":
-        for (const obj of objectLayer.objects) {
-          switch (obj.name) {
-            case "Starting position":
-              data.startingPos = [Math.floor(obj.y), Math.floor(obj.x)];
-              break;
-          }
-        }
+  for (const obj of layers.meta?.objects || []) {
+    switch (obj.name) {
+      case "Starting position":
+        data.startingPos = [Math.floor(obj.y), Math.floor(obj.x)];
         break;
     }
+  }
+
+  let [mainTileMapOldSize, mainTileMapSize] = checkNewSize(
+    Qt.size(data.mainTileMapSizeH, data.mainTileMapSizeV),
+    mainTileMapLayers(layers),
+  );
+  let mainTileMapLength = mainTileMapSize.width * mainTileMapSize.height;
+  data.mainTileMapSizeH = mainTileMapSize.width;
+  data.mainTileMapSizeV = mainTileMapSize.height;
+
+  data.fgTileMap = [...Array(mainTileMapLength)].map((_, e) => {
+    let x = e % mainTileMapSize.width;
+    let y = Math.floor(e / mainTileMapSize.width);
+    let t = 0;
+    var nft = 0;
+    var nct = 0;
+    if (x < mainTileMapOldSize.width && y < mainTileMapOldSize.height) {
+      let te = x + y * mainTileMapOldSize.width;
+      t = data.fgTileMap[te];
+    }
+    if (layers.fg) {
+      let tile = layers.fg.tileAt(x, y);
+      if (tile !== null) {
+        nft = tile.id + 1;
+      }
+    } else {
+      nft = t & 0xff;
+    }
+    if (layers.crunch) {
+      let tile = layers.crunch.tileAt(x, y);
+      if (tile !== null) {
+        nct = tile.id;
+        // preserve original 'crunch direction' nybble if present
+        let dir = (t >> 8) & 0xf0;
+        if (dir != 0) {
+          nct |= dir;
+        } else {
+          nct |= 0x10;
+        }
+      }
+    } else {
+      nct |= t >> 8;
+    }
+    return nft | (nct << 8);
+  });
+
+  data.bgTileMap = [...Array(mainTileMapLength)].map((_, e) => {
+    let x = e % mainTileMapSize.width;
+    let y = Math.floor(e / mainTileMapSize.width);
+    let t = 0;
+    if (x < mainTileMapOldSize.width && y < mainTileMapOldSize.height) {
+      let te = x + y * mainTileMapOldSize.width;
+      t = data.bgTileMap[te];
+    }
+    var nbt = 0;
+    var nlt = t >> 8;
+    if (layers.bg) {
+      let tile = layers.bg.tileAt(x, y);
+      if (tile !== null) {
+        nbt = tile.id + 1;
+      }
+    } else {
+      nbt = t & 0xff;
+    }
+    return nbt | (nlt << 8);
+  });
+
+  data.fgOverlayTileMap = [...Array(mainTileMapLength)].map((_, e) => {
+    let x = e % mainTileMapSize.width;
+    let y = Math.floor(e / mainTileMapSize.width);
+    let t = 0;
+    if (x < mainTileMapOldSize.width && y < mainTileMapOldSize.height) {
+      let te = x + y * mainTileMapOldSize.width;
+      t = data.fgOverlayTileMap[te];
+    }
+    return t;
+  });
+
+  if (layers.sprites) {
+    let spritesMap = new Map<number, MapObject>();
+    for (const obj of layers.sprites.objects) {
+      let id = obj.resolvedProperty("id");
+      if (id === undefined) continue;
+      spritesMap.set(id, obj);
+    }
+    data.sprites = data.sprites.map((s, e) => {
+      let obj = spritesMap.get(e);
+      if (obj === undefined) {
+        s.valid = 0;
+        return s;
+      }
+      s.kind = obj.resolvedProperty("kind");
+      s.valid = obj.resolvedProperty("validity");
+      s.info = obj.resolvedProperty("info");
+      s.where = [Math.floor(obj.y - obj.size.height), Math.floor(obj.x)];
+      return s;
+    });
   }
 
   let f = new TextFile(filename, TextFile.WriteOnly);
