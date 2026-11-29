@@ -342,6 +342,20 @@ function fwRead(filename: string): TileMap {
     );
   }
 
+  let lm = new Tileset("Light tiles");
+  lm.setTileSize(32, 32);
+  lm.imageFileName = worldDataFile("editor/lightmap.png");
+  tm.addTileset(lm);
+
+  let lml = new TileLayer("Light tiles");
+  lml.locked = true;
+  lml.blendMode = BlendMode.Multiply;
+  loopTileMapLayer(lml, data.bgTileMap, mainTileMapSize, (t) => {
+    let lt = t >> 8;
+    return lt == 0 ? null : lm.tile(lt - 1);
+  });
+  tm.addLayer(lml);
+
   let ml = new ObjectGroup("Meta");
   let start = new MapObject(MapObject.Point, "Starting position");
   start.pos = Qt.point(data.startingPos[1], data.startingPos[0]);
