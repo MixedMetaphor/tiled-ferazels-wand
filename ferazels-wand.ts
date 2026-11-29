@@ -203,7 +203,6 @@ function fwRead(filename: string): TileMap {
   }
 
   let fgol = new TileLayer("Foreground overlay");
-  fgol.locked = true;
   loopTileMapLayer(fgol, data.fgOverlayTileMap, mainTileMapSize, (t) => {
     if ((t & 0xff) != 101) {
       return null;
@@ -273,7 +272,6 @@ function fwRead(filename: string): TileMap {
   tm.addTileset(wd);
 
   let wdl = new TileLayer("Wind direction");
-  wdl.locked = true;
   loopTileMapLayer(wdl, data.fgOverlayTileMap, mainTileMapSize, (t, x, y) => {
     if ((t & 0xff) > 100) {
       return null;
@@ -289,7 +287,6 @@ function fwRead(filename: string): TileMap {
   tm.addTileset(ws);
 
   let wsl = new TileLayer("Wind strength");
-  wsl.locked = true;
   wsl.blendMode = BlendMode.Overlay;
   loopTileMapLayer(wsl, data.fgOverlayTileMap, mainTileMapSize, (t, x, y) => {
     if ((t & 0xff) > 100) {
@@ -348,10 +345,16 @@ function fwRead(filename: string): TileMap {
   tm.addTileset(lm);
 
   let lml = new TileLayer("Light tiles");
-  lml.locked = true;
   lml.blendMode = BlendMode.Multiply;
-  loopTileMapLayer(lml, data.bgTileMap, mainTileMapSize, (t) => {
-    let lt = t >> 8;
+  loopTileMapLayer(lml, data.bgTileMap, mainTileMapSize, (t, x, y) => {
+    let lt = (t >> 8) & 0xff;
+    if (lt > 25 || lt < 0) {
+      tiled.warn(
+        `ignoring bogus light tile ${lt} / t:${t} @ (${x}, ${y})`,
+        () => {},
+      );
+      return null;
+    }
     return lt == 0 ? null : lm.tile(lt - 1);
   });
   tm.addLayer(lml);
@@ -367,8 +370,12 @@ function fwRead(filename: string): TileMap {
 
 type ScannedLayers = {
   fg?: TileLayer;
+  fgOverlay?: TileLayer;
   bg?: TileLayer;
   crunch?: TileLayer;
+  windDirection?: TileLayer;
+  windStrength?: TileLayer;
+  light?: TileLayer;
   sprites?: ObjectGroup;
   meta?: ObjectGroup;
 };
@@ -385,12 +392,28 @@ function scanLayers(layers: Layer[], into: ScannedLayers) {
         into.fg = <TileLayer>layer;
         break;
 
+      case "Foreground overlay":
+        into.fgOverlay = <TileLayer>layer;
+        break;
+
       case "Crunch tiles":
         into.crunch = <TileLayer>layer;
         break;
 
       case "Background":
         into.bg = <TileLayer>layer;
+        break;
+
+      case "Wind direction":
+        into.windDirection = <TileLayer>layer;
+        break;
+
+      case "Wind strength":
+        into.windStrength = <TileLayer>layer;
+        break;
+
+      case "Light tiles":
+        into.light = <TileLayer>layer;
         break;
 
       case "Sprites":
@@ -500,7 +523,7 @@ function fwWrite(tm: TileMap, filename: string): string | undefined {
       t = data.bgTileMap[te];
     }
     var nbt = 0;
-    var nlt = t >> 8;
+    var nlt = 0;
     if (layers.bg) {
       let tile = layers.bg.tileAt(x, y);
       if (tile !== null) {
@@ -508,6 +531,14 @@ function fwWrite(tm: TileMap, filename: string): string | undefined {
       }
     } else {
       nbt = t & 0xff;
+    }
+    if (layers.light) {
+      let tile = layers.light.tileAt(x, y);
+      if (tile !== null) {
+        nlt = tile.id + 1;
+      }
+    } else {
+      nlt = t >> 8;
     }
     return nbt | (nlt << 8);
   });
@@ -520,7 +551,24 @@ function fwWrite(tm: TileMap, filename: string): string | undefined {
       let te = x + y * mainTileMapOldSize.width;
       t = data.fgOverlayTileMap[te];
     }
-    return t;
+    var nt = 0;
+    if (layers.fgOverlay) {
+      let tile = layers.fgOverlay.tileAt(x, y);
+      if (tile !== null) {
+        nt = ((tile.id + 1) << 8) | 101;
+      }
+    }
+    if (nt === 0 && layers.windDirection && layers.windStrength) {
+      let wd = layers.windDirection.tileAt(x, y);
+      if (wd !== null) {
+        nt = wd.id + 1;
+      }
+      let ws = layers.windStrength.tileAt(x, y);
+      if (ws !== null) {
+        nt |= (ws.id + 1) << 8;
+      }
+    }
+    return nt;
   });
 
   if (layers.sprites) {
