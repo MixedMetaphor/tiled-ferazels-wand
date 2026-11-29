@@ -100,6 +100,10 @@ function fwRead(filename: string): TileMap {
     [tileMapSizeH, tileMapSizeV],
     tileset,
   ) => {
+    let layerGroup = new GroupLayer(tileset.name);
+    layerGroup.locked = true;
+    tm.addLayer(layerGroup);
+
     let tilesetWidth = Math.floor(tileset.imageSize.width / 128);
     let editMap = new Map<number, TileLayerEdit>();
     var skip = 0;
@@ -108,8 +112,7 @@ function fwRead(filename: string): TileMap {
       layer.size = Qt.size(tileMapSizeH * 4, tileMapSizeV * 4);
       layer.parallaxFactor = Qt.point(rowSpeed / 256, baseScrollSpeed / 256);
       layer.offset = Qt.point(0, (skip / tileMapSizeH) * 32);
-      layer.locked = true;
-      tm.addLayer(layer);
+      layerGroup.addLayer(layer);
       return layer.edit();
     };
     let getEdit = (row: number) => {
