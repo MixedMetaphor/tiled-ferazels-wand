@@ -108,6 +108,7 @@ function fwRead(filename: string): TileMap {
       layer.size = Qt.size(tileMapSizeH * 4, tileMapSizeV * 4);
       layer.parallaxFactor = Qt.point(rowSpeed / 256, baseScrollSpeed / 256);
       layer.offset = Qt.point(0, (skip / tileMapSizeH) * 32);
+      layer.locked = true;
       tm.addLayer(layer);
       return layer.edit();
     };
@@ -202,6 +203,7 @@ function fwRead(filename: string): TileMap {
   }
 
   let fgol = new TileLayer("Foreground overlay");
+  fgol.locked = true;
   loopTileMapLayer(fgol, data.fgOverlayTileMap, mainTileMapSize, (t) => {
     if ((t & 0xff) != 101) {
       return null;
@@ -221,6 +223,7 @@ function fwRead(filename: string): TileMap {
     };
 
     let fgpl = new TileLayer("Foreground pattern");
+    fgpl.locked = true;
     loopTileMapLayer(fgpl, data.fgTileMap, mainTileMapSize, (t, x, y) => {
       let fgt = t & 0xff;
       return fgt == 96 ? fgpTile(x, y) : null;
@@ -229,6 +232,7 @@ function fwRead(filename: string): TileMap {
     tm.addLayer(fgol);
 
     let fgopl = new TileLayer("Foreground overlay pattern");
+    fgopl.locked = true;
     loopTileMapLayer(
       fgopl,
       data.fgOverlayTileMap,
@@ -269,6 +273,7 @@ function fwRead(filename: string): TileMap {
   tm.addTileset(wd);
 
   let wdl = new TileLayer("Wind direction");
+  wdl.locked = true;
   loopTileMapLayer(wdl, data.fgOverlayTileMap, mainTileMapSize, (t, x, y) => {
     let wdt = (t & 0xff) - 1;
     return wdt < 0 || wdt >= 36 ? null : wd.tile(wdt);
@@ -281,6 +286,7 @@ function fwRead(filename: string): TileMap {
   tm.addTileset(ws);
 
   let wsl = new TileLayer("Wind strength");
+  wsl.locked = true;
   loopTileMapLayer(wsl, data.fgOverlayTileMap, mainTileMapSize, (t, x, y) => {
     let wst = (t >> 8) - 1;
     return wst < 0 ? null : ws.tile(Math.floor(wst / 4));
