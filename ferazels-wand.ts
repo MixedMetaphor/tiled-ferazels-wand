@@ -85,20 +85,14 @@ function fwRead(filename: string): TileMap {
   tm.setProperty("Level info", data.info);
   tm.setProperty("Level flags", data.flags);
 
-  let loopParallaxTileMapLayer: (
+  let loopParallaxTileMapLayer = (
     tm: TileMap,
     tilemap: number[],
     baseScrollSpeed: number,
     rowScrollSpeeds: number[],
+    skipLeadingZeroes: boolean,
     [tileMapSizeH, tileMapSizeV]: [number, number],
     tileset: Tileset,
-  ) => void = (
-    tm,
-    tilemap,
-    baseScrollSpeed,
-    rowScrollSpeeds,
-    [tileMapSizeH, tileMapSizeV],
-    tileset,
   ) => {
     let layerGroup = new GroupLayer(tileset.name);
     layerGroup.locked = true;
@@ -106,12 +100,22 @@ function fwRead(filename: string): TileMap {
 
     let tilesetWidth = Math.floor(tileset.imageSize.width / 128);
     let editMap = new Map<number, TileLayerEdit>();
+    var lead = 0;
+    if (skipLeadingZeroes) {
+      for (const e of rowScrollSpeeds.keys()) {
+        lead = e;
+        if (rowScrollSpeeds[e] !== 0) {
+          break;
+        }
+      }
+      rowScrollSpeeds = rowScrollSpeeds.slice(lead);
+    }
     var skip = 0;
     let makeLayer = (rowSpeed: number) => {
-      let layer = new TileLayer(tileset.name);
+      let layer = new TileLayer(`Speed:${rowSpeed}`);
       layer.size = Qt.size(tileMapSizeH * 4, tileMapSizeV * 4);
       layer.parallaxFactor = Qt.point(rowSpeed / 256, baseScrollSpeed / 256);
-      layer.offset = Qt.point(0, (skip / tileMapSizeH) * 32);
+      layer.offset = Qt.point(0, lead);
       layerGroup.addLayer(layer);
       return layer.edit();
     };
@@ -154,6 +158,7 @@ function fwRead(filename: string): TileMap {
     data.pxBackTileMap,
     data.pxBackBaseScrollSpeed,
     data.pxBackRowScrollSpeeds,
+    false,
     [data.pxBackTileMapSizeH, data.pxBackTileMapSizeV],
     pxb,
   );
@@ -337,6 +342,7 @@ function fwRead(filename: string): TileMap {
       data.pxMidTileMap,
       data.pxMidBaseScrollSpeed,
       data.pxMidRowScrollSpeeds,
+      true,
       [data.pxMidTileMapSizeH, data.pxMidTileMapSizeV],
       pxm,
     );
