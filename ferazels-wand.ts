@@ -456,7 +456,7 @@ function fwWrite(tm: TileMap, filename: string): string | undefined {
       let tile = layers.crunch.tileAt(x, y);
       if (tile !== null) {
         nct = tile.id;
-        // preserve original 'crunch direction' nybble if present
+        // preserve original 'crunch direction' nybble if present. only works if the tilemap wasn't resized with an offset.
         let dir = (t >> 8) & 0xf0;
         if (dir != 0) {
           nct |= dir;
