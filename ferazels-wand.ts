@@ -45,6 +45,20 @@ type LevelData = {
   sprites: LevelSpriteData[];
 };
 
+type MapNode = {
+  valid: number;
+  levelName: string;
+  levelNum: number;
+  where: [number, number];
+  links: number[];
+  linkKinds: number[];
+};
+
+type MapData = {
+  nodes: MapNode[];
+  specialInfo: number[];
+};
+
 function loopTileMapLayer(
   layer: TileLayer,
   tilemap: number[],
@@ -67,8 +81,23 @@ function loopTileMapLayer(
 function fwRead(filename: string): TileMap {
   let f = new TextFile(filename);
   let dataJsonString = f.readAll();
-  let data: LevelData = JSON.parse(dataJsonString);
+  let data = JSON.parse(dataJsonString);
 
+  let tm = new TileMap();
+  tm.setProperty("Original JSON data", dataJsonString);
+
+  if ("levelName" in data) {
+    fwReadLevel(data, tm, filename);
+  } else if ("nodes" in data) {
+    fwReadMap(data, tm, filename);
+  } else {
+    throw new Error("couldn't tell what kind of data file this is");
+  }
+
+  return tm;
+}
+
+function fwReadLevel(data: LevelData, tm: TileMap, filename: string) {
   // not great
   let dirname = filename.replace(/\/[^/]+$/, "/");
   let worldData = Qt.resolvedUrl(dirname.concat("../../"));
@@ -76,10 +105,8 @@ function fwRead(filename: string): TileMap {
     return new URL(path, worldData.toString()).pathname;
   };
 
-  let tm = new TileMap();
   tm.setSize(data.mainTileMapSizeH, data.mainTileMapSizeV);
   tm.setTileSize(32, 32);
-  tm.setProperty("Original JSON data", dataJsonString);
   tm.setProperty("Level name", data.levelName);
   tm.setProperty("Music track", data.music);
   tm.setProperty("Level info", data.info);
@@ -373,8 +400,53 @@ function fwRead(filename: string): TileMap {
   start.pos = Qt.point(data.startingPos[1], data.startingPos[0]);
   ml.addObject(start);
   tm.addLayer(ml);
+}
 
-  return tm;
+function fwReadMap(data: MapData, tm: TileMap, filename: string) {
+  // not great
+  let dirname = filename.replace(/\/[^/]+$/, "/");
+  let worldData = Qt.resolvedUrl(dirname.concat("../"));
+  let worldDataFile = (path: string) => {
+    return new URL(path, worldData.toString()).pathname;
+  };
+
+  let sps = new Tileset("Sprites");
+  tm.addTileset(sps);
+
+  let bgt = sps.addTile();
+  bgt.imageFileName = worldDataFile(`sprites/7000.png`);
+  tm.setSize(bgt.size.width, bgt.size.height);
+
+  let nt = sps.addTile();
+  nt.imageFileName = worldDataFile(`sprites/8001.png`);
+  nt.imageRect = Qt.rect(0, 0, 24, 24);
+
+  let bt = sps.addTile();
+  bt.imageFileName = worldDataFile(`sprites/8002.png`);
+  bt.imageRect = Qt.rect(72, 0, 24, 24);
+
+  let bg = new ObjectGroup("Background");
+  bg.locked = true;
+  let bgo = new MapObject();
+  bgo.tile = bgt;
+  bgo.pos = Qt.point(0, bgt.size.height);
+  bgo.size = bgt.size;
+  bg.addObject(bgo);
+  tm.addLayer(bg);
+
+  let nl = new ObjectGroup("Nodes");
+  for (const node of data.nodes) {
+    if (node.valid === 0) {
+      continue;
+    }
+    let n = new MapObject();
+    n.tile = node.links[7] === 0 ? nt : bt;
+    n.pos = Qt.point(node.where[1] - 12, node.where[0] - 12 + nt.size.height);
+    n.size = nt.size;
+    nl.addObject(n);
+  }
+
+  tm.addLayer(nl);
 }
 
 type ScannedLayers = {
@@ -462,8 +534,19 @@ function fwWrite(tm: TileMap, filename: string): string | undefined {
   if (typeof dataJsonString !== "string") {
     return "expected JSON data is not a string";
   }
-  let data: LevelData = JSON.parse(dataJsonString);
+  let data = JSON.parse(dataJsonString);
+  if ("levelName" in data) {
+    return fwWriteLevel(data, tm, filename);
+  } else {
+    return "couldn't tell what kind of data file this is";
+  }
+}
 
+function fwWriteLevel(
+  data: LevelData,
+  tm: TileMap,
+  filename: string,
+): string | undefined {
   data.levelName = tm.resolvedProperty("Level name");
   data.music = tm.resolvedProperty("Music track");
   data.info = tm.resolvedProperty("Level info");
