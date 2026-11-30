@@ -435,7 +435,9 @@ function fwReadMap(data: MapData, tm: TileMap, filename: string) {
   tm.addLayer(bg);
 
   let nl = new ObjectGroup("Nodes");
-  for (const node of data.nodes) {
+  let nodeMap = new Map<number, [MapObject, number[]]>();
+  for (const e of data.nodes.keys()) {
+    const node = data.nodes[e];
     if (node.valid === 0) {
       continue;
     }
@@ -443,13 +445,30 @@ function fwReadMap(data: MapData, tm: TileMap, filename: string) {
     n.tile = node.links[7] === 0 ? nt : bt;
     n.pos = Qt.point(node.where[1] - 12, node.where[0] - 12 + nt.size.height);
     n.size = nt.size;
+    n.setProperty("id", e);
+    n.setProperty("kind", node.links[7]);
+    n.setProperty("level", node.levelNum);
+    nodeMap.set(e, [n, node.links.slice(0, 4)]);
     nl.addObject(n);
   }
 
   tm.addLayer(nl);
+
+  for (const e of nodeMap.keys()) {
+    const [node, links] = nodeMap.get(e);
+    node.setProperty(
+      "links",
+      links.map((l) => {
+        const node2 = nodeMap.get(l);
+        return node2 !== undefined
+          ? tiled.objectRef(node2[0].id)
+          : tiled.objectRef(null);
+      }),
+    );
+  }
 }
 
-type ScannedLayers = {
+type ScannedLevelLayers = {
   fg?: TileLayer;
   fgOverlay?: TileLayer;
   bg?: TileLayer;
@@ -461,10 +480,10 @@ type ScannedLayers = {
   meta?: ObjectGroup;
 };
 
-function scanLayers(layers: Layer[], into: ScannedLayers) {
+function scanLevelLayers(layers: Layer[], into: ScannedLevelLayers) {
   for (const layer of layers) {
     if (layer.isGroupLayer) {
-      scanLayers((<GroupLayer>layer).layers, into);
+      scanLevelLayers((<GroupLayer>layer).layers, into);
       continue;
     }
 
@@ -508,7 +527,7 @@ function scanLayers(layers: Layer[], into: ScannedLayers) {
   }
 }
 
-function mainTileMapLayers(layers: ScannedLayers): TileLayer[] {
+function mainTileMapLayers(layers: ScannedLevelLayers): TileLayer[] {
   return [layers.fg, layers.bg, layers.crunch].filter((x) => x !== undefined);
 }
 
@@ -534,25 +553,33 @@ function fwWrite(tm: TileMap, filename: string): string | undefined {
   if (typeof dataJsonString !== "string") {
     return "expected JSON data is not a string";
   }
-  let data = JSON.parse(dataJsonString);
+  var data = JSON.parse(dataJsonString);
+  var dataError: string | undefined;
   if ("levelName" in data) {
-    return fwWriteLevel(data, tm, filename);
+    dataError = fwWriteLevel(data, tm);
+  } else if ("nodes" in data) {
+    dataError = fwWriteMap(data, tm);
   } else {
     return "couldn't tell what kind of data file this is";
   }
+
+  if (dataError !== undefined) {
+    return dataError;
+  }
+
+  let f = new TextFile(filename, TextFile.WriteOnly);
+  f.write(JSON.stringify(data));
+  f.commit();
+  return;
 }
 
-function fwWriteLevel(
-  data: LevelData,
-  tm: TileMap,
-  filename: string,
-): string | undefined {
+function fwWriteLevel(data: LevelData, tm: TileMap): string | undefined {
   data.levelName = tm.resolvedProperty("Level name");
   data.music = tm.resolvedProperty("Music track");
   data.info = tm.resolvedProperty("Level info");
   data.flags = tm.resolvedProperty("Level flags");
-  var layers: ScannedLayers = {};
-  scanLayers(tm.layers, layers);
+  var layers: ScannedLevelLayers = {};
+  scanLevelLayers(tm.layers, layers);
 
   for (const obj of layers.meta?.objects || []) {
     switch (obj.name) {
@@ -684,9 +711,55 @@ function fwWriteLevel(
     });
   }
 
-  let f = new TextFile(filename, TextFile.WriteOnly);
-  f.write(JSON.stringify(data));
-  f.commit();
+  return;
+}
+
+type ScannedMapLayers = {
+  nodes?: ObjectGroup;
+};
+
+function scanMapLayers(layers: Layer[], into: ScannedMapLayers) {
+  for (const layer of layers) {
+    if (layer.isGroupLayer) {
+      scanMapLayers((<GroupLayer>layer).layers, into);
+      continue;
+    }
+
+    switch (layer.name) {
+      case "Nodes":
+        into.nodes = <ObjectGroup>layer;
+        break;
+    }
+  }
+}
+
+function fwWriteMap(data: MapData, tm: TileMap): string | undefined {
+  var layers: ScannedMapLayers = {};
+  scanMapLayers(tm.layers, layers);
+
+  if (layers.nodes) {
+    let nodesMap = new Map<number, MapObject>();
+    for (const obj of layers.nodes.objects) {
+      let id = obj.resolvedProperty("id");
+      if (id === undefined) continue;
+      nodesMap.set(id, obj);
+    }
+    data.nodes = data.nodes.map((s, e) => {
+      let obj = nodesMap.get(e);
+      if (obj === undefined) {
+        s.valid = 0;
+        return s;
+      }
+      s.links[7] = obj.resolvedProperty("kind");
+      s.valid = 1;
+      s.where = [
+        Math.floor(obj.y) - obj.size.height + 12,
+        Math.floor(obj.x) + 12,
+      ];
+      return s;
+    });
+  }
+
   return;
 }
 
