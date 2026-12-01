@@ -780,6 +780,7 @@ function fwWriteMap(data: MapData, tm: TileMap): string | undefined {
         s.valid = 0;
         return s;
       }
+      s.levelNum = obj.resolvedProperty("level");
       s.valid = 1;
       s.where = [
         Math.floor(obj.y) - obj.size.height + 12,
