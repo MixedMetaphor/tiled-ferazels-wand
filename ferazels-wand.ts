@@ -450,6 +450,9 @@ function fwReadMap(data: MapData, tm: TileMap, filename: string) {
   let nl = new ObjectGroup("Nodes");
   let nodeMap = new Map<number, [MapObject, number[]]>();
   for (const e of data.nodes.keys()) {
+    if (e === 0) {
+      continue;
+    }
     const node = data.nodes[e];
     if (node.valid === 0) {
       continue;
