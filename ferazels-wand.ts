@@ -597,6 +597,8 @@ function fwWriteLevel(data: LevelData, tm: TileMap): string | undefined {
   data.mainTileMapSizeH = mainTileMapSize.width;
   data.mainTileMapSizeV = mainTileMapSize.height;
 
+  // TODO: write back fg/bg tiledefs
+
   data.fgTileMap = [...Array(mainTileMapLength)].map((_, e) => {
     let x = e % mainTileMapSize.width;
     let y = Math.floor(e / mainTileMapSize.width);
@@ -750,6 +752,7 @@ function fwWriteMap(data: MapData, tm: TileMap): string | undefined {
         s.valid = 0;
         return s;
       }
+      // TODO: write back other node links
       s.links[7] = obj.resolvedProperty("kind");
       s.valid = 1;
       s.where = [
