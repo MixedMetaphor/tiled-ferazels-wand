@@ -708,7 +708,7 @@ function fwWriteLevel(data: LevelData, tm: TileMap): string | undefined {
       s.kind = obj.resolvedProperty("kind");
       s.valid = obj.resolvedProperty("validity");
       s.info = obj.resolvedProperty("info");
-      s.where = [Math.floor(obj.y - obj.size.height), Math.floor(obj.x)];
+      s.where = [Math.floor(obj.y) - obj.size.height, Math.floor(obj.x)];
       return s;
     });
   }
