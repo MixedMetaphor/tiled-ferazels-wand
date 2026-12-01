@@ -333,7 +333,12 @@ function fwReadLevel(data: LevelData, tm: TileMap, filename: string) {
   tm.addLayer(wsl);
 
   let spl = new ObjectGroup("Sprites");
+  let rl = new ObjectGroup("Ropes");
+  rl.locked = true;
+  tm.addLayer(spl);
+  tm.addLayer(rl);
   let sps = new Tileset("Sprites");
+  tm.addTileset(sps);
   let spsMap = new Map();
   data.sprites.forEach((sprite, id) => {
     if (sprite.valid == 0) {
@@ -352,11 +357,20 @@ function fwReadLevel(data: LevelData, tm: TileMap, filename: string) {
     obj.setProperty("id", id);
     obj.setProperty("kind", sprite.kind);
     obj.setProperty("validity", sprite.valid);
-    obj.setProperty("info", sprite.info);
     spl.addObject(obj);
+    if (sprite.kind >= 3020 && sprite.kind < 3040) {
+      let rope = new MapObject(MapObject.Polyline);
+      rope.polygon = [
+        Qt.point(sprite.info[0] - obj.pos.x, sprite.info[1] - obj.pos.y),
+        Qt.point(sprite.info[2] - obj.pos.x, sprite.info[3] - obj.pos.y),
+      ];
+      rope.pos = obj.pos;
+      rl.addObject(rope);
+      obj.setProperty("rope", tiled.objectRef(rope.id));
+    } else {
+      obj.setProperty("info", sprite.info);
+    }
   });
-  tm.addTileset(sps);
-  tm.addLayer(spl);
 
   if (data.pxMidTilesetID !== 0) {
     let pxm = new Tileset("Parallax middle");
