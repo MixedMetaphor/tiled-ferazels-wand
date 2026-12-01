@@ -740,25 +740,39 @@ function fwWriteMap(data: MapData, tm: TileMap): string | undefined {
   scanMapLayers(tm.layers, layers);
 
   if (layers.nodes) {
-    let nodesMap = new Map<number, MapObject>();
+    let nodesByMapIdMap = new Map<number, MapObject>();
+    let nodesByTiledIdMap = new Map<number, MapObject>();
     for (const obj of layers.nodes.objects) {
       let id = obj.resolvedProperty("id");
       if (id === undefined) continue;
-      nodesMap.set(id, obj);
+      nodesByMapIdMap.set(id, obj);
+      nodesByTiledIdMap.set(obj.id, obj);
     }
     data.nodes = data.nodes.map((s, e) => {
-      let obj = nodesMap.get(e);
+      let obj = nodesByMapIdMap.get(e);
       if (obj === undefined) {
         s.valid = 0;
         return s;
       }
-      // TODO: write back other node links
-      s.links[7] = obj.resolvedProperty("kind");
       s.valid = 1;
       s.where = [
         Math.floor(obj.y) - obj.size.height + 12,
         Math.floor(obj.x) + 12,
       ];
+      let objLinks = [...obj.resolvedProperty("links")];
+      s.links = s.links.map((l, e) => {
+        if (e === 7) {
+          return <number>obj.resolvedProperty("kind");
+        } else if (e > 3) {
+          return l;
+        }
+        let linkedId = objLinks[e]?.id;
+        if (linkedId === 0 || linkedId === undefined) {
+          return 0;
+        }
+        let linked = nodesByTiledIdMap.get(linkedId);
+        return <number>linked?.resolvedProperty("id") || 0;
+      });
       return s;
     });
   }
