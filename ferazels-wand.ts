@@ -459,7 +459,7 @@ function fwReadMap(data: MapData, tm: TileMap, filename: string) {
     n.pos = Qt.point(node.where[1] - 12, node.where[0] - 12 + nt.size.height);
     n.size = nt.size;
     n.setProperty("id", e);
-    n.setProperty("kind", node.links[7]);
+    n.setProperty("kind", tiled.propertyValue("MapNode", node.links[7]));
     n.setProperty("level", node.levelNum);
     nodeMap.set(e, [n, node.links.slice(0, 4)]);
     nl.addObject(n);
@@ -789,7 +789,7 @@ function fwWriteMap(data: MapData, tm: TileMap): string | undefined {
       let objLinks = [...obj.resolvedProperty("links")];
       s.links = s.links.map((l, e) => {
         if (e === 7) {
-          return <number>obj.resolvedProperty("kind");
+          return obj.resolvedProperty("kind")?.value;
         } else if (e > 3) {
           return l;
         }
@@ -813,3 +813,15 @@ tiled.registerMapFormat("ferazels-wand", {
   read: fwRead,
   write: fwWrite,
 });
+
+var needsEnums = false;
+try {
+  tiled.propertyValue("MapNode", 0);
+} catch (e) {
+  needsEnums = true;
+}
+if (needsEnums) {
+  const MapNode = tiled.project.addEnumType("MapNode");
+  MapNode.name = "MapNode";
+  MapNode.values = ["node", "boss"];
+}
