@@ -334,7 +334,6 @@ function fwReadLevel(data: LevelData, tm: TileMap, filename: string) {
 
   let spl = new ObjectGroup("Sprites");
   let rl = new ObjectGroup("Ropes");
-  rl.locked = true;
   tm.addLayer(spl);
   tm.addLayer(rl);
   let sps = new Tileset("Sprites");
@@ -721,7 +720,20 @@ function fwWriteLevel(data: LevelData, tm: TileMap): string | undefined {
       }
       s.kind = obj.resolvedProperty("kind");
       s.valid = obj.resolvedProperty("validity");
-      s.info = obj.resolvedProperty("info");
+      let rope = obj.resolvedProperty("rope");
+      if (rope !== undefined) {
+        let r = <MapObject>rope;
+        let points = r.polygon.map((p) => [
+          Math.floor(p.x + r.x),
+          Math.floor(p.y + r.y),
+        ]);
+        if (points.length !== 2) {
+          throw new Error(`ropes must be two points, not ${points}`);
+        }
+        s.info = points[0].concat(points[1]);
+      } else {
+        s.info = obj.resolvedProperty("info");
+      }
       s.where = [Math.floor(obj.y) - obj.size.height, Math.floor(obj.x)];
       return s;
     });
